@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepare, select, pathAllowed, draftIntent } from "../src/engine.js";
+import {
+  prepare,
+  select,
+  pathAllowed,
+  targetMatches,
+  draftIntent,
+} from "../src/engine.js";
 import { fixture, input } from "./helpers.js";
 import { inputSchema, configSchema } from "../src/schema.js";
 test("short visits withheld without changing raw data", () => {
@@ -94,4 +100,44 @@ test("brief current page cannot re-enter model state through current_page", () =
   const p = prepare(s, i);
   assert.ok(!JSON.stringify(p.state).includes("Do not send"));
   assert.equal(p.state.last_qualified_page.name, "導入事例");
+});
+test("a trailing slash makes no difference to collection scope or campaign targets", () => {
+  const s = fixture().sites[0];
+  s.allowedPathPrefixes = ["/ja/"];
+  s.excludedPathPrefixes = ["/ja/account/"];
+  assert.equal(pathAllowed("/ja", s), true);
+  assert.equal(pathAllowed("/ja/", s), true);
+  assert.equal(pathAllowed("/ja/products", s), true);
+  assert.equal(pathAllowed("/jam", s), false);
+  assert.equal(pathAllowed("/ja/account", s), false);
+  assert.equal(pathAllowed("/ja/account/", s), false);
+  assert.equal(pathAllowed("/ja/accounts", s), true);
+  s.allowedPathPrefixes = ["/ja"];
+  assert.equal(pathAllowed("/ja/", s), true);
+  for (const [mode, p, path, expected] of [
+    ["exact", "/ja/guide/", "/ja/guide", true],
+    ["exact", "/ja/guide", "/ja/guide/", true],
+    ["exact", "/ja/guide/", "/ja/guide/", true],
+    ["exact", "/ja/guide", "/ja/guide/x", false],
+    ["exact", "/ja/guide", "/ja/guides", false],
+    ["exact", "/", "/", true],
+    ["prefix", "/ja/", "/ja", true],
+    ["prefix", "/ja/", "/ja/", true],
+    ["prefix", "/ja/", "/ja/guide", true],
+    ["prefix", "/ja/", "/jam", false],
+    ["prefix", "/ja", "/ja/", true],
+    ["prefix", "/", "/anything", true],
+  ])
+    assert.equal(
+      targetMatches({ mode, paths: [p] }, path),
+      expected,
+      `${mode} ${p} vs ${path}`,
+    );
+  assert.equal(targetMatches({ mode: "all", paths: [] }, "/x"), true);
+  const i = input(),
+    site = fixture().sites[0];
+  site.campaigns[0].target = { mode: "exact", paths: ["/guides/b/"] };
+  i.visits.at(-1).page.path = "/guides/b";
+  i.currentPage = { ...i.currentPage, path: "/guides/b" };
+  assert.notEqual(prepare(site, i).reason, "no_eligible_campaign");
 });
