@@ -3,8 +3,8 @@ import { urlTargetingMatches } from "./page-url.js";
 export const ALGORITHM_VERSION = "qualified-visits-v1";
 export const CONTEXT_ALGORITHM_VERSION = "page-context-v2";
 export const GRAPH_ALGORITHM_VERSION = "condition-graph-v1";
-export { pathAllowed } from "./path-policy.js";
-import { pathAllowed } from "./path-policy.js";
+export { pathAllowed, pathEquals, pathStartsWith } from "./path-policy.js";
+import { pathAllowed, pathEquals, pathStartsWith } from "./path-policy.js";
 export function prepare(site, input) {
   if (input.protocolVersion === 2) return prepareCurrent(site, input);
   return prepareLegacy(site, input);
@@ -151,7 +151,9 @@ export function targetMatches(target = { mode: "all", paths: [] }, path) {
     return false;
   }
   return target.paths.some((p) =>
-    target.mode === "exact" ? decoded === p : decoded.startsWith(p),
+    target.mode === "exact"
+      ? pathEquals(decoded, p)
+      : pathStartsWith(decoded, p),
   );
 }
 export function select(prepared, response) {

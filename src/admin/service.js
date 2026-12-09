@@ -31,7 +31,7 @@ import {
   draftJudgmentSchema,
   guidedQuestions,
 } from "../questions.js";
-import { pathAllowed, targetMatches } from "../engine.js";
+import { pathAllowed, pathEquals, targetMatches } from "../engine.js";
 import { publicOffer, codeHash } from "../offer-response.js";
 import {
   issueDebugSession,
@@ -888,13 +888,11 @@ export function createAdministration({
         key,
         clock(),
       );
-    if (
-      !row ||
-      row.site_id !== siteId ||
-      row.origin !== pageOrigin ||
-      row.path !== body.path
-    )
-      fail(410, "preview_expired");
+    if (!row) fail(410, "preview_expired");
+    // The ticket is a secret held only by its owner, so saying which part differs is safe.
+    if (row.site_id !== siteId) fail(410, "preview_site_mismatch");
+    if (row.origin !== pageOrigin) fail(410, "preview_origin_mismatch");
+    if (!pathEquals(row.path, body.path)) fail(410, "preview_path_mismatch");
     const role = await permission({ id: row.user_id }, siteId, "edit");
     const draft = await repo.one(
       "SELECT * FROM admin_drafts WHERE site_id=? AND campaign_id=?",

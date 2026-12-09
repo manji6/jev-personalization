@@ -1051,7 +1051,7 @@ function editor() {
         "対象のパス",
         "target.paths",
         c.target.paths.join("\n"),
-        "1行に1つ。例：/ja/。クエリ・フラグメントは含めません。",
+        "サイト設定のオリジン（https://example.com など）より後ろを、/ から書きます。1行に1つ。例：/ja/products/。クエリ・フラグメントは含めません。末尾の / の有無は区別しません。",
         { area: true },
       ) +
       field(

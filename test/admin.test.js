@@ -529,6 +529,60 @@ test("single-use preview tickets enforce path, site, revisions, expiration and c
     400,
   );
 });
+test("preview tickets treat a trailing slash as the same page and say which part differs", async (t) => {
+  const f = await managedFixture();
+  t.after(() => f.app.close());
+  const user = await f.addUser();
+  const base = "/admin/api/v2/sites/demo/campaigns/guide/preview";
+  const issue = async (url) =>
+    (await f.dispatch(base, "POST", { url }, user)).json().token;
+  const redeem = (ticket, path, headers = {}) =>
+    f.dispatch(
+      "/v1/preview/redeem?siteId=demo",
+      "POST",
+      { token: ticket, path, nonce: "a".repeat(43) },
+      null,
+      { origin: "https://www.example.com", ...headers },
+    );
+  // Issued without the slash, the hosting redirects to the slash form (and the reverse).
+  assert.equal(
+    (
+      await redeem(
+        await issue("https://www.example.com/products/polo"),
+        "/products/polo/",
+      )
+    ).statusCode,
+    200,
+  );
+  assert.equal(
+    (
+      await redeem(
+        await issue("https://www.example.com/products/polo/"),
+        "/products/polo",
+      )
+    ).statusCode,
+    200,
+  );
+  // A different page is still refused, and the reason is named.
+  const code = async (res) => JSON.parse(res.body).error;
+  const wrongPath = await redeem(
+    await issue("https://www.example.com/products/polo"),
+    "/products/polos",
+  );
+  assert.equal(wrongPath.statusCode, 410);
+  assert.equal(await code(wrongPath), "preview_path_mismatch");
+  const wrongOrigin = await redeem(
+    await issue("https://www.example.com/products/polo"),
+    "/products/polo",
+    { origin: "https://shop.example.com" },
+  );
+  assert.equal(wrongOrigin.statusCode, 403);
+  const used = await issue("https://www.example.com/products/polo");
+  assert.equal((await redeem(used, "/products/polo")).statusCode, 200);
+  const again = await redeem(used, "/products/polo");
+  assert.equal(again.statusCode, 410);
+  assert.equal(await code(again), "preview_expired");
+});
 test("debug permission revoked live; system settings apply; last Superuser and recent authentication enforced", async (t) => {
   const f = await managedFixture();
   t.after(() => f.app.close());
